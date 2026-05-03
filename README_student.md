@@ -60,7 +60,22 @@ This fix removed intermittent **502/503** errors when proxying.
 
 ---
 
-## 3) Monitoring setup
+## 3) TLS certificates (required by the provided tests)
+
+The provided test script `tests/run_tests.sh` performs strict TLS validation and uses:
+
+- `--cacert ./deployments/nginx/certs/nginx.crt`
+
+To make this reproducible for the evaluator, the repository includes the following self-signed certificate pair:
+
+- `deployments/nginx/certs/nginx.crt` (certificate used by Nginx, and trusted by the tests)
+- `deployments/nginx/certs/nginx.key` (matching private key)
+
+**Note:** This certificate/key pair is **self-signed** and intended **only for local development and grading** on `localhost`. It should not be reused for production.
+
+---
+
+## 4) Monitoring setup
 
 ### Nginx Exporter
 - Configured to scrape `http://nginx/nginx_status` and expose metrics on port **9113**.
@@ -78,7 +93,7 @@ This fix removed intermittent **502/503** errors when proxying.
 
 ---
 
-## 4) Makefile automation
+## 5) Makefile automation
 
 ### Added required targets
 To match the evaluator’s workflow, the Makefile provides:
@@ -90,36 +105,33 @@ To match the evaluator’s workflow, the Makefile provides:
   Stops the stack.
 
 - `make test`  
-  Runs the full automated test suite:
-  - `bash tests/run_tests.sh`
+  Runs the full automated test suite.
 
-This ensures the evaluator can run **only** `make test` and get a full validation.
+### Reliability improvement: wait for Grafana before running tests
+Grafana may take ~10–30 seconds to become available on first start.  
+To avoid flaky `HTTP 000` failures, `make test` waits until:
 
----
+- `http://localhost:3000/api/health` returns **200**
 
-## 5) Automated testing (`tests/run_tests.sh`)
+and then runs:
 
-### Reliability improvements: readiness checks (important)
-I added wait loops at the beginning of the test script to avoid flaky failures when containers are still booting:
-
-- Wait for Prometheus: `http://localhost:9090/-/ready` returns **200**
-- Wait for Grafana: `http://localhost:3000/api/health` returns **200**
-- Wait for Nginx gateway: `https://localhost/predict` returns **401** or **200**
-
-This prevents early false failures (e.g., 502 from nginx or connection errors from Grafana).
-
-### Rate limiting test made deterministic
-The original rate-limit verification was flaky because Nginx `limit_req` can return **503** during bursts (especially with `nodelay`).
-
-Updated logic:
-- Confirms that rate limiting **triggered** (at least one **503** or **429** during the burst)
-- Confirms the service **recovers** and returns **200** after a short cooldown/retry loop
-
-This makes the test stable across machines and environments (Windows/WSL/Linux).
+- `bash tests/run_tests.sh`
 
 ---
 
-## 6) How to run (for evaluator)
+## 6) Automated testing (`tests/run_tests.sh`)
+
+The test suite validates:
+- API v1 nominal prediction (`200`)
+- A/B routing to API v2 (response contains `prediction_proba_dict`)
+- Authentication failure returns `401`
+- Rate limiting behavior (service remains available)
+- Prometheus availability (`200`)
+- Grafana availability (`200`)
+
+---
+
+## 7) How to run
 
 From the repository root:
 
