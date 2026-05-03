@@ -1,18 +1,8 @@
-FROM nginx:1.27-alpine
+FROM nginx:alpine
+RUN apk add --no-cache apache2-utils
 
-# Remove default nginx config
-RUN rm /etc/nginx/nginx.conf
-
-# Copy custom nginx configuration
 COPY nginx.conf /etc/nginx/nginx.conf
-
-# Copy SSL certificates
+COPY .htpasswd /etc/nginx/.htpasswd
+RUN mkdir -p /etc/nginx/certs
 COPY certs/nginx.crt /etc/nginx/certs/nginx.crt
 COPY certs/nginx.key /etc/nginx/certs/nginx.key
-
-# Copy basic auth credentials
-COPY .htpasswd /etc/nginx/.htpasswd
-
-EXPOSE 80 443
-
-CMD ["nginx", "-g", "daemon off;"]
