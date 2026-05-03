@@ -1,0 +1,90 @@
+services:
+  # --- Nginx API Gateway ---
+  nginx:
+    build:
+      context: ./deployments/nginx
+      dockerfile: Dockerfile
+    container_name: nginx_gateway
+    ports:
+      - "80:80"
+      - "443:443"
+    depends_on:
+      - api-v1-1
+      - api-v1-2
+      - api-v1-3
+      - api-v2
+
+  # --- API v1 replicas (load balanced) ---
+  api-v1-1:
+    build:
+      context: ./src/api
+      dockerfile: v1/Dockerfile
+    container_name: api_v1_1
+    volumes:
+      - ./model/model.joblib:/app/model.joblib:ro
+
+  api-v1-2:
+    build:
+      context: ./src/api
+      dockerfile: v1/Dockerfile
+    container_name: api_v1_2
+    volumes:
+      - ./model/model.joblib:/app/model.joblib:ro
+
+  api-v1-3:
+    build:
+      context: ./src/api
+      dockerfile: v1/Dockerfile
+    container_name: api_v1_3
+    volumes:
+      - ./model/model.joblib:/app/model.joblib:ro
+
+  # --- API v2 (debug / A/B test) ---
+  api-v2:
+    build:
+      context: ./src/api
+      dockerfile: v2/Dockerfile
+    container_name: api_v2
+    volumes:
+      - ./model/model.joblib:/app/model.joblib:ro
+
+  # --- Monitoring: Nginx Exporter ---
+  nginx_exporter:
+    image: nginx/nginx-prometheus-exporter:1.3
+    container_name: nginx_exporter
+    command:
+      - "--nginx.scrape-uri=http://nginx/nginx_status"
+    ports:
+      - "9113:9113"
+    depends_on:
+      - nginx
+
+  # --- Monitoring: Prometheus ---
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: prometheus_server
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./deployments/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    depends_on:
+      - nginx_exporter
+
+  # --- Monitoring: Grafana ---
+  grafana:
+    image: grafana/grafana:latest
+    container_name: grafana_dashboard
+    ports:
+      - "3000:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+
+volumes:
+  prometheus_data:
+  grafana_data:
